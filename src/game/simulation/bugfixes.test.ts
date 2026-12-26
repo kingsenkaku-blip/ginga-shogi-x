@@ -70,6 +70,7 @@ describe("bugfix stabilization", () => {
     mecha.maxHp = 8;
     mecha.hp = 3;
     mecha.mechUpgrades = ["quantumBackup"];
+    mecha.mechUpgradeCooldown = 99;
 
     game.selectPiece(rook.id);
     game.performMove({ to: { x: 5, y: 5 }, kind: "capture", targetPieceId: mecha.id });
