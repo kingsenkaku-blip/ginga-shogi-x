@@ -86,7 +86,8 @@ export class Ability {
     });
 
     const offers: AbilityDefinition[] = [];
-    while (offers.length < count && weighted.length > 0) {
+    const targetCount = Math.min(Math.max(0, count), pool.length);
+    while (offers.length < targetCount && weighted.length > 0) {
       const pick = weighted[Math.floor(Math.random() * weighted.length)];
       if (!offers.some((offer) => offer.id === pick.id)) {
         offers.push(pick);

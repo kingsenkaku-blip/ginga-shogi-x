@@ -75,9 +75,7 @@ export class BoardRenderer {
       });
 
       if (effect.age >= effect.duration) {
-        effect.group.traverse((child) => {
-          if (child instanceof THREE.Mesh) this.disposeMaterial(child.material);
-        });
+        this.disposeEffectGroup(effect.group);
         effect.group.removeFromParent();
         this.activeEffects.splice(index, 1);
       }
@@ -175,6 +173,8 @@ export class BoardRenderer {
     for (const [id, mesh] of this.terrainMeshes) {
       if (activeIds.has(id)) continue;
       mesh.removeFromParent();
+      mesh.geometry.dispose();
+      this.disposeMaterial(mesh.material);
       this.terrainMeshes.delete(id);
     }
   }
@@ -291,7 +291,7 @@ export class BoardRenderer {
   }
 
   private syncHighlights(): void {
-    this.highlightGroup.clear();
+    this.clearHighlights();
 
     if (this.game.lastMove) {
       this.addHighlight(this.game.lastMove.from, this.game.lastMove.owner === "ai" ? "#ffb84a" : "#7cff9b", 0.34);
@@ -689,6 +689,29 @@ export class BoardRenderer {
       material.userData.effectBaseOpacity ??= material.opacity;
       material.opacity = material.userData.effectBaseOpacity * opacity;
     }
+  }
+
+  private clearHighlights(): void {
+    for (const child of [...this.highlightGroup.children]) {
+      if (child instanceof THREE.Mesh) this.disposeMaterial(child.material);
+      child.removeFromParent();
+    }
+  }
+
+  private disposeEffectGroup(group: THREE.Group): void {
+    const sharedGeometries = new Set<THREE.BufferGeometry>([
+      this.combatRingGeometry,
+      this.particleGeometry,
+      this.baseRingGeometry,
+      this.baseBeamGeometry,
+      this.lightningBoltGeometry,
+      this.lightningHaloGeometry,
+    ]);
+    group.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      if (!sharedGeometries.has(child.geometry)) child.geometry.dispose();
+      this.disposeMaterial(child.material);
+    });
   }
 
   private disposeMaterial(material: THREE.Material | THREE.Material[]): void {

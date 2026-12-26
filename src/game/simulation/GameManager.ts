@@ -1025,6 +1025,9 @@ export class GameManager {
   performMove(move: MoveOption): void {
     const piece = this.board.getPiece(this.selectedPieceId);
     if (!piece || this.phase === "gameover") return;
+    const legalMove = this.getMoveOptions(piece.id).find((option) => this.isSameMove(option, move));
+    if (!legalMove) return;
+    move = legalMove;
     const from = { ...piece.position };
 
     if (move.kind === "special" && piece.type === "god" && move.targetPieceId) {
@@ -1091,18 +1094,20 @@ export class GameManager {
     if (capturedPieces.length > 0) {
       const capturedNames = capturedPieces.map((captured) => captured.definition.name).join("、");
       this.log(`${this.getPieceDisplayName(piece)}が${capturedNames}を取りました。`, piece.owner);
+      let destroyedCount = 0;
       for (const captured of capturedPieces) {
         this.emitVisualEffect({ kind: "combat", coord: { ...captured.position }, owner: piece.owner });
-        this.resolveCaptureSideEffects(captured, piece.owner);
+        const restored = this.resolvePieceDefeat(captured, "capture", piece.owner);
+        if (!restored) destroyedCount += 1;
       }
       if (piece.type === "hyperMecha" && piece.hasMechUpgrade("kineticBlade")) {
         const bladeKills = this.resolveKineticBlade(piece.owner, move.to);
-        this.recordMechaKills(piece, capturedPieces.length + bladeKills);
+        this.recordMechaKills(piece, destroyedCount + bladeKills);
       } else {
-        this.recordMechaKills(piece, capturedPieces.length);
+        this.recordMechaKills(piece, destroyedCount);
       }
       if (piece.type === "hyperMecha" && piece.mechaTier >= 2 && piece.hasMechUpgrade("reactorRampage")) {
-        this.damageBase(this.getOpponent(piece.owner), 5 * capturedPieces.length);
+        this.damageBase(this.getOpponent(piece.owner), 5 * destroyedCount);
         this.log("反応炉暴走: 捕獲エネルギーが相手本拠地へ流れ込みました。", piece.owner);
       }
     } else {
@@ -1933,7 +1938,14 @@ export class GameManager {
   ): void {
     const piece = this.board.removePiece(pieceId);
     if (!piece) return;
+    this.resolvePieceDefeat(piece, source, attackerOwner);
+  }
 
+  private resolvePieceDefeat(
+    piece: Piece,
+    source: "capture" | "turret" | "god" | "lava" | "curse" | "banish" | "annihilation" | "satellite" | "demonAttack",
+    attackerOwner?: PlayerId,
+  ): boolean {
     if (piece.type === "hyperMecha" && piece.mechaTier >= 2 && piece.hasMechUpgrade("quantumBackup")) {
       piece.mechUpgrades = piece.mechUpgrades.filter((upgrade) => upgrade !== "quantumBackup");
       const landing = this.board.findNearestPlacementForFootprint(piece.position, piece.footprintSize);
@@ -1943,11 +1955,11 @@ export class GameManager {
         this.board.pieces.set(piece.id, piece);
         this.emitVisualEffect({ kind: "fusion", coord: { ...piece.position }, owner: piece.owner });
         this.log("量子バックアップが発動。ハイパーメカが消滅を巻き戻しました。", piece.owner);
-        return;
+        return true;
       }
     }
 
-    if (source !== "banish") {
+    if (source !== "banish" && source !== "capture") {
       this.emitVisualEffect({ kind: "combat", coord: { ...piece.position }, owner: attackerOwner ?? this.getOpponent(piece.owner) });
     }
 
@@ -1971,6 +1983,19 @@ export class GameManager {
     if (source !== "capture" && source !== "banish") {
       this.board.lastDefeatedEnemyType = piece.type;
     }
+
+    return false;
+  }
+
+  private isSameMove(left: MoveOption, right: MoveOption): boolean {
+    return (
+      left.to.x === right.to.x &&
+      left.to.y === right.to.y &&
+      left.kind === right.kind &&
+      (left.targetPieceId ?? null) === (right.targetPieceId ?? null) &&
+      (left.specialType ?? null) === (right.specialType ?? null) &&
+      (left.areaSize ?? null) === (right.areaSize ?? null)
+    );
   }
 
   isSquareDangerous(coord: Coord, owner: PlayerId): boolean {
@@ -2003,24 +2028,6 @@ export class GameManager {
     }
 
     this.finishAction();
-  }
-
-  private resolveCaptureSideEffects(captured: Piece, attackerOwner: PlayerId): void {
-    if (captured.type === "king") {
-      this.winner = this.getOpponent(captured.owner);
-      this.phase = "gameover";
-    }
-
-    if (captured.type === "iyanaYatsu") {
-      this.resolveIyanaYatsuDefeat(captured, attackerOwner);
-    }
-
-    if (captured.type === "god") {
-      this.board.getPieces(captured.owner).forEach((ally) => {
-        ally.weakenedTurns = Math.max(ally.weakenedTurns, 2);
-      });
-      this.log("神が討たれ、眷属の力が霧散しました。", "danger");
-    }
   }
 
   private resolveIyanaYatsuDefeat(piece: Piece, victimOwner: PlayerId): void {
@@ -2211,13 +2218,10 @@ export class GameManager {
         .getPieces("ai")
         .filter((piece) => piece.type !== "king")
         .sort((a, b) => b.definition.score - a.definition.score)[0];
-      if (target) {
-        this.destroyPiece(target.id, "demonAttack", "player");
-        this.emitVisualEffect({ kind: "combat", coord: { ...target.position }, owner: "player" });
-        defeated += 1;
-      } else {
-        this.damageBase("ai", power);
-      }
+      if (!target) continue;
+      this.destroyPiece(target.id, "demonAttack", "player");
+      this.emitVisualEffect({ kind: "combat", coord: { ...target.position }, owner: "player" });
+      defeated += 1;
     }
 
     const baseDamage = power * hits;
