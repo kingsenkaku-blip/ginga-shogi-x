@@ -69,6 +69,7 @@ describe("bugfix stabilization", () => {
     mecha.mechaTier = 2;
     mecha.maxHp = 8;
     mecha.hp = 3;
+    mecha.mechUpgradeCooldown = 9;
     mecha.mechUpgrades = ["quantumBackup"];
 
     game.selectPiece(rook.id);
