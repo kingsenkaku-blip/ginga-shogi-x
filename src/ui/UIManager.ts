@@ -8,6 +8,7 @@ const assetUrl = (path: string): string => `${import.meta.env.BASE_URL}assets/${
 
 interface UIManagerOptions {
   debugEnabled?: boolean;
+  debugAllowed?: boolean;
 }
 
 interface ConquestDialogueLine {
@@ -76,6 +77,7 @@ const CONQUEST_DIALOGUE: ConquestDialogueLine[] = [
 
 export class UIManager {
   private debugEnabled: boolean;
+  private readonly debugAllowed: boolean;
   private debugOpen: boolean;
   private debugLines: string[] = [];
   private titleMode: "splash" | "characterSelect" = "splash";
@@ -96,28 +98,22 @@ export class UIManager {
   private selectedConversationVersion = "alpha";
   private castleNotice = "";
   private castleNoticeTimer: number | null = null;
-  private passwordOverlayOpen = false;
-  private passwordEntry = "";
-  private passwordFeedback: "idle" | "error" = "idle";
-  private passwordUnlocking = false;
-  private passwordDigitFlashUntil = 0;
-
 
   constructor(
     private readonly root: HTMLElement,
     private readonly game: GameManager,
     options: UIManagerOptions = {},
   ) {
-    this.debugEnabled = options.debugEnabled ?? false;
+    this.debugAllowed = options.debugAllowed ?? options.debugEnabled ?? false;
+    this.debugEnabled = this.debugAllowed && (options.debugEnabled ?? false);
     this.debugOpen = this.debugEnabled;
     this.ipadMode = UIManager.detectIpadMode();
     this.forceIpadMode = this.ipadMode;
 
-
     window.addEventListener("keydown", (event) => {
       const target = event.target as HTMLElement | null;
       const isTyping = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA";
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "d") {
+      if (this.debugAllowed && event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "d") {
         event.preventDefault();
         this.debugEnabled = !this.debugEnabled;
         this.debugOpen = this.debugEnabled;
@@ -147,7 +143,6 @@ export class UIManager {
       this.root.innerHTML = `
         ${this.renderTitleScreen()}
         ${this.renderGlobalDeviceSwitch()}
-        ${this.renderPasswordOverlay()}
         ${this.debugEnabled ? this.renderDebugConsole() : ""}
       `;
       this.bind();
@@ -226,7 +221,6 @@ export class UIManager {
       </aside>
 
       ${this.renderGlobalDeviceSwitch()}
-      ${this.renderPasswordOverlay()}
       ${this.renderSkillBanner()}
       ${this.renderEnemySkillBanner()}
       ${this.game.phase === "initiative" ? this.renderInitiativeOverlay() : ""}
@@ -531,27 +525,6 @@ export class UIManager {
           this.castleNoticeTimer = null;
           this.render();
         }, 1400);
-      });
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-command='open-debug-password']").forEach((button) => {
-      button.addEventListener("click", () => {
-        this.passwordOverlayOpen = true;
-        this.passwordEntry = "";
-        this.passwordFeedback = "idle";
-        this.passwordUnlocking = false;
-        this.render();
-      });
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-password-digit]").forEach((button) => {
-      button.addEventListener("click", () => this.handlePasswordDigit(button.dataset.passwordDigit ?? ""));
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-command='close-password']").forEach((button) => {
-      button.addEventListener("click", () => {
-        this.passwordOverlayOpen = false;
-        this.passwordEntry = "";
-        this.passwordFeedback = "idle";
-        this.passwordUnlocking = false;
-        this.render();
       });
     });
     this.root.querySelectorAll<HTMLButtonElement>("[data-command='conquest-next']").forEach((button) => {
@@ -1052,56 +1025,6 @@ export class UIManager {
   }
 
 
-  private handlePasswordDigit(digit: string): void {
-    if (!this.passwordOverlayOpen || this.passwordUnlocking || !/^\d$/.test(digit)) return;
-    const pass = "1129";
-    const next = this.passwordEntry + digit;
-    if (!pass.startsWith(next)) {
-      this.passwordEntry = "";
-      this.passwordFeedback = "error";
-      this.render();
-      return;
-    }
-    this.passwordFeedback = "idle";
-    this.passwordEntry = next;
-    this.passwordDigitFlashUntil = Date.now() + 800;
-    this.render();
-    if (next.length === pass.length) {
-      this.passwordUnlocking = true;
-      this.debugEnabled = true;
-      this.debugOpen = false;
-      window.setTimeout(() => {
-        this.passwordUnlocking = false;
-        this.passwordOverlayOpen = false;
-        this.passwordEntry = "";
-        this.pushDebugLine("debug menu unlocked");
-        this.render();
-      }, 3200);
-    } else {
-      window.setTimeout(() => this.render(), 820);
-    }
-  }
-
-  private renderPasswordOverlay(): string {
-    if (!this.passwordOverlayOpen && !this.passwordUnlocking) return "";
-    const masked = `${this.passwordEntry}${"•".repeat(Math.max(0, 4 - this.passwordEntry.length))}`;
-    const flash = Date.now() < this.passwordDigitFlashUntil;
-    const matrixRows = Array.from({ length: 24 }, (_, row) => `<span style="--x:${(row / 24) * 100}%"></span>`).join("");
-    return `
-      <div class="overlay password-overlay ${this.passwordUnlocking ? "unlocking" : ""}">
-        <div class="password-shell">
-          <h3>DEBUG パスワード</h3>
-          <p class="password-display ${this.passwordFeedback === "error" ? "error" : ""}">${masked}</p>
-          <div class="password-keypad ${flash ? "flash" : ""}">
-            ${["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].map((n) => `<button type="button" data-password-digit="${n}">${n}</button>`).join("")}
-          </div>
-          <button type="button" class="title-back-button" data-command="close-password">閉じる</button>
-        </div>
-        <div class="matrix-rain">${matrixRows}</div>
-      </div>
-    `;
-  }
-
   private executeDebugCommand(command: string): void {
     const trimmed = command.trim();
     if (!trimmed) return;
@@ -1155,6 +1078,9 @@ export class UIManager {
           <strong>${won ? "王権は守られました" : "本拠地が崩れました"}</strong>
           ${tower ? `<p>${towerName} ${won ? "制覇" : `${tower.floor}Fで撤退`} / 到達 ${tower.clearedFloors + (won ? 0 : 1)}F / 永続強化 ${tower.permanentRewards.length}個</p>` : ""}
           <p>実装済み特殊コマ ${implementedSpecials.length} 種 / 拡張候補 ${plannedSpecials.length} 種 / 能力カード ${totalCards} 種</p>
+          <button type="button" class="command-button" data-command="return-title">
+            <span>タイトルへ戻る</span>
+          </button>
         </div>
       </div>
     `;

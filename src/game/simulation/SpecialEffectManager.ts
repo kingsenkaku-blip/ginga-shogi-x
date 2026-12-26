@@ -60,7 +60,7 @@ export class SpecialEffectManager {
   private resolveWarp(piece: Piece, terrain: TerrainTile): void {
     const target = [...this.game.board.terrain.values()].find((tile) => tile.id === terrain.pairedId);
     if (!target) return;
-    if (this.game.board.getPieceAt(target.position)) return;
+    if (!this.game.board.canPlaceFootprint(target.position, piece.footprintSize, piece.id)) return;
     piece.position = { ...target.position };
     this.game.log(`${piece.definition.name}がワープしました。`, piece.owner);
   }

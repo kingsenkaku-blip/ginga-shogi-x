@@ -13,8 +13,10 @@ if (!appRoot || !uiRoot) {
 const game = new GameManager();
 const renderer = new GameApp(appRoot, game);
 const params = new URLSearchParams(window.location.search);
-const debugEnabled = params.has("debug") && params.get("debug") !== "0";
-const ui = new UIManager(uiRoot, game, { debugEnabled });
+const debugRequested = params.has("debug") && params.get("debug") !== "0";
+const debugEnabled = debugRequested;
+const debugAllowed = import.meta.env.DEV || debugRequested;
+const ui = new UIManager(uiRoot, game, { debugEnabled, debugAllowed });
 
 if (import.meta.env.DEV || debugEnabled) {
   (window as unknown as { rogueShogi: { game: GameManager; debug: (command: string) => string } }).rogueShogi = {

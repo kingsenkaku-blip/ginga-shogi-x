@@ -2174,7 +2174,7 @@ h3 {
 }
 
 .password-overlay {
-　position: fixed;
+  position: fixed;
   inset: 0;
   z-index: 220;
   backdrop-filter: blur(3px);

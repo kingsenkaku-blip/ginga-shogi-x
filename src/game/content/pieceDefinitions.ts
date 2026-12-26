@@ -130,7 +130,7 @@ export const PIECE_DEFINITIONS: Record<PieceType, PieceDefinition> = {
     movement: "周囲2マス",
     specialAbility: "3ターンに1回、任意の敵コマ1体を消滅させる。",
     weakness: "倒されると味方全体が弱体化する。召喚時に本拠地HPを大きく消費する。",
-    summonCost: "本拠地HP25",
+    summonCost: "本拠地HP55（禁断召喚は45）",
     maxHp: 2,
     large: true,
   },
